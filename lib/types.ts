@@ -56,15 +56,32 @@ export type WatchProviders = {
   buy: Provider[];
 };
 
+export type Person = {
+  id: number;
+  name: string;
+  photo: string | null;
+  // A couple of well-known titles, to tell people with similar names apart.
+  knownFor: string[];
+};
+
 export type ListKind = "trending" | "popular" | "recent" | "top";
 
 export type PickFilters = {
   media: MediaType;
+  // A title must have every one of these genres.
   genres: number[];
-  era: string;
+  // A MOODS id, or null: the title must also have at least one of the mood's genres.
+  mood: string | null;
+  // Era ids from ERAS; a title can only be from one, so any picked era counts. None means any.
+  eras: string[];
+  // TMDB person ids; every one of them must be in the cast.
+  actors: number[];
   minRating: number;
   maxRuntime: number | null;
+  // Recently shown: skipped while there are other matches.
   exclude: number[];
+  // Watched or saved: never suggested.
+  skip: number[];
 };
 
 export function titleHref(m: Pick<Movie, "id" | "mediaType">) {

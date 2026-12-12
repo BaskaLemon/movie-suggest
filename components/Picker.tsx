@@ -1,9 +1,11 @@
 "use client";
 
-import { ArrowRight, Brain, Dices, Ghost, Heart, Laugh, RotateCcw, Sun, Swords, Zap } from "lucide-react";
+import { ArrowRight, Brain, Dices, Ghost, Heart, Laugh, RotateCcw, SearchX, Sun, Swords, Zap } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { ActorInput } from "./ActorInput";
+import { EraSelect } from "./EraSelect";
 import { MediaToggle } from "./MediaToggle";
 import { Poster } from "./Poster";
 import { RatingBadge } from "./RatingBadge";
@@ -11,7 +13,7 @@ import { useViewer } from "./ViewerProvider";
 import { WatchedButton } from "./WatchedButton";
 import { WatchlistButton } from "./WatchlistButton";
 import { ERAS, GENRES, MOODS, RUNTIMES, TV_GENRES, genreNames } from "@/lib/genres";
-import { titleHref, type MediaType, type Movie, type PickMedia } from "@/lib/types";
+import { titleHref, type MediaType, type Movie, type Person, type PickMedia } from "@/lib/types";
 import { useWatched, useWatchlist } from "@/lib/watchlist";
 
 const MOOD_ICONS: Record<string, typeof Zap> = {
@@ -28,7 +30,6 @@ type Status = "idle" | "loading" | "done" | "empty" | "error";
 
 const COUNTS = [1, 3, 5, 8];
 
-const sameSet = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -46,7 +47,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 function Label({ children }: { children: React.ReactNode }) {
-  return <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.2em] text-muted">{children}</p>;
+  return <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-muted">{children}</p>;
 }
 
 const selectClass =
@@ -66,11 +67,71 @@ function Select({ label, value, onChange, disabled, children }: { label: string;
 // Already-shown, watched and saved ids are sent so the server skips them; cap the URL length.
 const MAX_EXCLUDE = 400;
 
+// Shown when a roll finds nothing: names the filters so it's clear what to loosen.
+function NoMatch({
+  allSeen,
+  filters,
+  canUntick,
+  onUntick,
+  onClear,
+  noun,
+}: {
+  allSeen: boolean;
+  filters: string[];
+  canUntick: boolean;
+  onUntick: () => void;
+  onClear: () => void;
+  noun: string;
+}) {
+  const what = noun === "watch" ? "titles" : noun === "series" ? "series" : "movies";
+  return (
+    <div className="max-w-md">
+      <span className="mx-auto grid size-16 place-items-center rounded-2xl bg-white/[0.06] text-ink/60">
+        <SearchX size={30} />
+      </span>
+      <p className="mt-5 text-xl font-semibold">{allSeen ? "You’ve seen them all" : "No matches"}</p>
+      <p className="mt-1.5 text-sm text-muted">
+        {allSeen
+          ? `Every ${noun === "watch" ? "title" : noun} that fits is already watched, saved or was just shown.`
+          : filters.length
+            ? `No ${what} have all of these:`
+            : `No ${what} found. Try again in a moment.`}
+      </p>
+      {!allSeen && filters.length > 0 && (
+        <ul className="mt-3 flex flex-wrap justify-center gap-1.5">
+          {filters.map((f) => (
+            <li key={f} className="rounded-full bg-white/[0.08] px-3 py-1 text-xs text-ink/85">
+              {f}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+        {allSeen && canUntick && (
+          <button type="button" onClick={onUntick} className="h-10 rounded-full border border-line px-4 text-sm font-medium hover:bg-white/5">
+            Include watched & saved
+          </button>
+        )}
+        {filters.length > 0 && (
+          <button type="button" onClick={onClear} className="h-10 rounded-full bg-white/10 px-4 text-sm font-medium hover:bg-white/15">
+            Clear filters
+          </button>
+        )}
+      </div>
+      {!allSeen && filters.length > 1 && <p className="mt-3 text-xs text-muted">Remove a genre or actor, add eras, or lower the rating.</p>}
+    </div>
+  );
+}
+
 export function Picker() {
   const reduce = useReducedMotion();
   const [media, setMedia] = useState<PickMedia>(useViewer()?.profile?.defaultMedia ?? "all");
+  // Every picked genre must match; a mood adds "and at least one of its genres".
   const [genres, setGenres] = useState<number[]>([]);
-  const [era, setEra] = useState("any");
+  const [mood, setMood] = useState<string | null>(null);
+  // Empty means any era / any actor.
+  const [eras, setEras] = useState<string[]>([]);
+  const [actors, setActors] = useState<Person[]>([]);
   const [minRating, setMinRating] = useState(6.5);
   const [maxRuntime, setMaxRuntime] = useState<number | null>(null);
   const [status, setStatus] = useState<Status>("idle");
@@ -88,6 +149,15 @@ export function Picker() {
   const featured = picks[active] ?? null;
   const tv = media === "tv";
   const noun = media === "all" ? "watch" : tv ? "series" : "movie";
+  // What the current filters require, for the no-match screen.
+  const activeFilters = [
+    genres.length ? (tv ? TV_GENRES : GENRES).filter((g) => genres.includes(g.id)).map((g) => g.name).join(" + ") : null,
+    mood ? `${MOODS.find((m) => m.id === mood)?.label} mood` : null,
+    eras.length ? ERAS.filter((e) => eras.includes(e.id)).map((e) => e.label).join(" or ") : null,
+    actors.length ? `with ${actors.map((a) => a.name).join(" and ")}` : null,
+    minRating > 0 ? `rated ${minRating.toFixed(1)}+` : null,
+    !tv && maxRuntime ? RUNTIMES.find((r) => r.value === maxRuntime)?.label.toLowerCase() : null,
+  ].filter((f): f is string => Boolean(f));
 
   const switchMedia = (next: PickMedia) => {
     if (next === media) return;
@@ -101,7 +171,9 @@ export function Picker() {
   const toggleGenre = (id: number) => setGenres((g) => (g.includes(id) ? g.filter((x) => x !== id) : [...g, id]));
   const reset = () => {
     setGenres([]);
-    setEra("any");
+    setMood(null);
+    setEras([]);
+    setActors([]);
     setMinRating(6.5);
     setMaxRuntime(null);
   };
@@ -117,19 +189,23 @@ export function Picker() {
         section.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
       }
     });
-    const exclude = (type: MediaType) => {
-      const known = skipKnown ? [...watched, ...saved].filter((m) => m.mediaType === type).map((m) => m.id) : [];
-      return [...new Set([...known, ...seen[type].slice(-80)])].slice(-MAX_EXCLUDE).join(",");
-    };
+    // Recently shown titles are only avoided; watched and saved ones are never suggested.
+    const recent = (type: MediaType) => seen[type].slice(-80).join(",");
+    const known = (type: MediaType) =>
+      skipKnown ? [...watched, ...saved].filter((m) => m.mediaType === type).map((m) => m.id).slice(-MAX_EXCLUDE).join(",") : "";
     const params = new URLSearchParams({
       media,
       genres: genres.join(","),
-      era,
+      mood: mood ?? "",
+      eras: eras.join(","),
+      actors: actors.map((a) => a.id).join(","),
       minRating: String(minRating),
       maxRuntime: String(tv ? 0 : (maxRuntime ?? 0)),
       count: String(count),
-      exclude: exclude("movie"),
-      excludeTv: exclude("tv"),
+      exclude: recent("movie"),
+      excludeTv: recent("tv"),
+      skip: known("movie"),
+      skipTv: known("tv"),
     });
     try {
       // Hold the shuffle for a beat so the reveal reads as a reveal, not a flicker.
@@ -154,7 +230,7 @@ export function Picker() {
   return (
     // scroll-mt matches the 64px header plus a little air.
     <section ref={section} id="pick" aria-labelledby="pick-heading" className="scroll-mt-[72px] px-4 sm:px-8">
-      <div className="mb-3 flex items-end justify-between gap-6">
+      <div className="mb-2 flex items-end justify-between gap-6">
         <h2 id="pick-heading" className="font-display text-4xl leading-none tracking-wide sm:text-5xl">
           {media === "all" ? "Let us pick what to watch tonight" : `Let us pick tonight’s ${noun}`}
         </h2>
@@ -163,7 +239,7 @@ export function Picker() {
 
       {/* Sized so the heading, filters and result fit on one screen from 720px tall up. */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
-        <div className="glass rounded-3xl p-4 sm:p-5">
+        <div className="glass rounded-3xl p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <MediaToggle value={media} onChange={switchMedia} layoutGroup="picker" includeAll />
             <button type="button" onClick={reset} aria-label="Reset filters" title="Reset filters" className="grid size-9 shrink-0 place-items-center rounded-full border border-line text-ink/70 hover:bg-white/5 hover:text-ink">
@@ -175,9 +251,9 @@ export function Picker() {
           <div className="flex flex-wrap gap-1.5">
             {MOODS.map((m) => {
               const Icon = MOOD_ICONS[m.id];
-              const on = sameSet(genres, m.genres);
+              const on = mood === m.id;
               return (
-                <Chip key={m.id} on={on} onClick={() => setGenres(on ? [] : [...m.genres])}>
+                <Chip key={m.id} on={on} onClick={() => setMood(on ? null : m.id)}>
                   <Icon size={13} />
                   {m.label}
                 </Chip>
@@ -186,7 +262,7 @@ export function Picker() {
           </div>
 
           <div className="mt-3">
-            <Label>Genres {genres.length > 0 && <span className="normal-case tracking-normal">· any of {genres.length}</span>}</Label>
+            <Label>Genres {genres.length > 1 && <span className="normal-case tracking-normal">· must have all {genres.length}</span>}</Label>
             <div className="flex flex-wrap gap-1.5">
               {(tv ? TV_GENRES : GENRES).map((g) => (
                 <Chip key={g.id} on={genres.includes(g.id)} onClick={() => toggleGenre(g.id)}>
@@ -197,13 +273,7 @@ export function Picker() {
           </div>
 
           <div className="mt-3 grid grid-cols-3 items-end gap-2.5">
-            <Select label="Era" value={era} onChange={setEra}>
-              {ERAS.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.label}
-                </option>
-              ))}
-            </Select>
+            <EraSelect value={eras} onChange={setEras} />
             <Select
               label={media === "all" ? "Movie length" : "Length"}
               value={tv ? "" : String(maxRuntime ?? "")}
@@ -230,21 +300,27 @@ export function Picker() {
             </Select>
           </div>
 
-          <label className="mt-3 block">
-            <span className="mb-1 flex items-baseline justify-between text-[11px] font-medium uppercase tracking-[0.2em] text-muted">
-              Minimum rating <span className="text-xs normal-case tracking-normal text-star">★ {minRating.toFixed(1)}+</span>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={8.5}
-              step={0.5}
-              value={minRating}
-              onChange={(e) => setMinRating(Number(e.target.value))}
-              aria-label="Minimum rating out of 10"
-              className="h-6 w-full"
-            />
-          </label>
+          {/* Actors and rating share a row so the panel keeps its one-screen height. */}
+          <div className="mt-3 grid grid-cols-3 items-end gap-2.5">
+            <div className="col-span-2">
+              <ActorInput value={actors} onChange={setActors} />
+            </div>
+            <label className="block min-w-0">
+              <span className="mb-1.5 flex items-baseline justify-between gap-1 text-[11px] font-medium uppercase tracking-[0.2em] text-muted">
+                Rating <span className="text-xs normal-case tracking-normal text-star">★ {minRating.toFixed(1)}+</span>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={8.5}
+                step={0.5}
+                value={minRating}
+                onChange={(e) => setMinRating(Number(e.target.value))}
+                aria-label="Minimum rating out of 10"
+                className="h-9 w-full"
+              />
+            </label>
+          </div>
 
           <label className="mt-2 flex cursor-pointer items-center gap-2.5 text-sm text-ink/80">
             <input type="checkbox" checked={skipKnown} onChange={(e) => setSkipKnown(e.target.checked)} className="size-4 accent-[var(--accent)]" />
@@ -364,6 +440,20 @@ export function Picker() {
                 exit={{ opacity: 0 }}
                 className="absolute inset-0 flex flex-col items-center justify-center gap-8 p-8 text-center"
               >
+                {status === "empty" ? (
+                  <NoMatch
+                    allSeen={pool > 0}
+                    filters={activeFilters}
+                    canUntick={skipKnown && watched.length + saved.length > 0}
+                    onUntick={() => setSkipKnown(false)}
+                    onClear={() => {
+                      reset();
+                      setStatus("idle");
+                    }}
+                    noun={noun}
+                  />
+                ) : (
+                <>
                 <div className="relative h-44 w-32">
                   {[-1, 0, 1].map((n) => (
                     <motion.div
@@ -390,14 +480,6 @@ export function Picker() {
                       <p className="mt-1 text-sm text-muted">Leave everything blank for a total surprise.</p>
                     </>
                   )}
-                  {status === "empty" && (
-                    <>
-                      <p className="text-lg font-medium">Nothing matches all of that</p>
-                      <p className="mt-1 text-sm text-muted">
-                        Try lowering the rating or widening the era{skipKnown && watched.length + saved.length > 0 ? ", or untick “Skip what I’ve seen or saved”" : ""}.
-                      </p>
-                    </>
-                  )}
                   {status === "error" && (
                     <>
                       <p className="text-lg font-medium">Couldn’t reach the film vault</p>
@@ -405,6 +487,8 @@ export function Picker() {
                     </>
                   )}
                 </div>
+                </>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

@@ -76,6 +76,37 @@ export const MOODS = [
   { id: "epic", label: "Epic", genres: [14, 36, 10752] },
 ] as const;
 
+// What the picked genres and mood require of a title. Every picked genre must be present
+// (all of). On TV one movie genre can stand for several TV genres (Thriller → Crime or
+// Mystery), and any of those counts. A mood adds "and at least one of the mood's genres".
+export type GenreRule = { groups: number[][]; mood: number[] };
+
+// Null when nothing can match: a picked genre (or the mood) has no TV equivalent.
+export function genreRule(genres: readonly number[], moodId: string | null, tv: boolean): GenreRule | null {
+  const translate = (g: number) => (tv ? (TV_GENRE_MAP[g] ?? []) : [g]);
+  const groups = genres.map(translate);
+  if (groups.some((g) => !g.length)) return null;
+  const moodDef = MOODS.find((m) => m.id === moodId);
+  const mood = moodDef ? [...new Set(moodDef.genres.flatMap(translate))] : [];
+  if (moodDef && !mood.length) return null;
+  return { groups, mood };
+}
+
+export function matchesGenres(ids: readonly number[], rule: GenreRule): boolean {
+  return rule.groups.every((g) => g.some((id) => ids.includes(id))) && (!rule.mood.length || rule.mood.some((id) => ids.includes(id)));
+}
+
+// The rule as TMDB with_genres values. One TMDB query can require all of a list (comma) or
+// any of it (pipe) but not both, so each combination becomes its own all-of query and the
+// results are merged. "" means no genre filter.
+export function genreQueries(rule: GenreRule, max = 6): string[] {
+  let combos: number[][] = [[]];
+  for (const group of rule.groups) combos = combos.flatMap((c) => group.map((g) => [...c, g]));
+  if (rule.mood.length) combos = combos.flatMap((c) => rule.mood.map((m) => [...c, m]));
+  const keys = combos.map((c) => [...new Set(c)].sort((a, b) => a - b).join(","));
+  return [...new Set(keys)].slice(0, max);
+}
+
 export const ERAS = [
   { id: "any", label: "Any era", from: null, to: null },
   { id: "classic", label: "Pre-1980", from: null, to: 1979 },
@@ -91,7 +122,25 @@ export const RUNTIMES = [
   { label: "Under 2h 10", value: 130 },
 ] as const;
 
-export function eraRange(id: string): { from: number | null; to: number | null } {
-  const era = ERAS.find((e) => e.id === id) ?? ERAS[0];
-  return { from: era.from, to: era.to };
+export type YearRange = { from: number | null; to: number | null };
+
+// The picked eras as the fewest year ranges: neighbours merge (2000s + 2010s → 2000–2019),
+// gaps stay separate. No eras, "any", or every era means no limit, returned as [].
+export function eraRanges(ids: readonly string[]): YearRange[] {
+  if (ids.includes("any")) return [];
+  const picked = ERAS.filter((e) => e.id !== "any" && ids.includes(e.id))
+    .map((e): YearRange => ({ from: e.from, to: e.to }))
+    .sort((a, b) => (a.from ?? -Infinity) - (b.from ?? -Infinity));
+  const merged: YearRange[] = [];
+  for (const r of picked) {
+    const last = merged[merged.length - 1];
+    if (last && last.to !== null && r.from !== null && r.from <= last.to + 1) last.to = r.to;
+    else merged.push({ ...r });
+  }
+  return merged.length === 1 && merged[0].from === null && merged[0].to === null ? [] : merged;
+}
+
+export function inRanges(year: number | null, ranges: readonly YearRange[]): boolean {
+  if (!ranges.length) return true;
+  return year !== null && ranges.some((r) => (r.from === null || year >= r.from) && (r.to === null || year <= r.to));
 }

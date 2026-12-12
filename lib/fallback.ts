@@ -1,6 +1,6 @@
 import { FALLBACK_MOVIES, FALLBACK_SHOWS, type FallbackMovie, type FallbackShow } from "./fallback-data";
-import { eraRange, toTvGenres } from "./genres";
-import type { ListKind, MediaType, Movie, MovieDetail, PickFilters } from "./types";
+import { eraRanges, genreRule, inRanges, matchesGenres, toTvGenres } from "./genres";
+import type { ListKind, MediaType, Movie, MovieDetail, Person, PickFilters } from "./types";
 
 const dataset = (media: MediaType): (FallbackMovie | FallbackShow)[] => (media === "tv" ? FALLBACK_SHOWS : FALLBACK_MOVIES);
 
@@ -61,17 +61,51 @@ export function fallbackSearch(query: string): Movie[] {
   ].slice(0, 20);
 }
 
+// The demo catalogue only has cast names, so people get a stable id derived from the name,
+// kept at 1e9 and above so it can't collide with a real TMDB person id.
+export function fallbackPersonId(name: string): number {
+  let h = 5381;
+  for (const ch of name.toLowerCase()) h = ((h * 33) ^ ch.codePointAt(0)!) >>> 0;
+  return 1_000_000_000 + (h % 1_000_000_000);
+}
+
+function castIndex(): Map<number, { name: string; titles: string[] }> {
+  const people = new Map<number, { name: string; titles: string[] }>();
+  for (const m of [...FALLBACK_MOVIES, ...FALLBACK_SHOWS]) {
+    for (const [name] of m.cast) {
+      const id = fallbackPersonId(name);
+      const entry = people.get(id) ?? { name, titles: [] };
+      entry.titles.push(m.title);
+      people.set(id, entry);
+    }
+  }
+  return people;
+}
+
+export function fallbackPeople(query: string): Person[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  return [...castIndex()]
+    .map(([id, p]) => ({ id, ...p, at: p.name.toLowerCase().indexOf(q) }))
+    .filter((p) => p.at >= 0)
+    // Names that start with the query (or a word that does) before mid-word matches.
+    .sort((a, b) => Number(b.at === 0) - Number(a.at === 0) || a.at - b.at || b.titles.length - a.titles.length)
+    .slice(0, 8)
+    .map(({ id, name, titles }) => ({ id, name, photo: null, knownFor: titles.slice(0, 2) }));
+}
+
 export function fallbackMatches(f: PickFilters): Movie[] {
-  const { from, to } = eraRange(f.era);
-  const genres = f.media === "tv" ? toTvGenres(f.genres) : f.genres;
-  // Every selected genre lacks a TV equivalent (e.g. only Music): nothing can match.
-  if (f.genres.length && !genres.length) return [];
+  const ranges = eraRanges(f.eras);
+  // Null when a picked genre has no TV equivalent: nothing can match.
+  const rule = genreRule(f.genres, f.mood, f.media === "tv");
+  if (!rule) return [];
   return dataset(f.media)
     .filter(
       (m) =>
-        (genres.length === 0 || m.genres.some((g) => genres.includes(g))) &&
-        (from === null || m.year >= from) &&
-        (to === null || m.year <= to) &&
+        matchesGenres(m.genres, rule) &&
+        inRanges(m.year, ranges) &&
+        // Every picked actor must be in the cast.
+        f.actors.every((id) => m.cast.some(([name]) => fallbackPersonId(name) === id)) &&
         m.rating >= f.minRating &&
         (f.media === "tv" || f.maxRuntime === null || m.runtime <= f.maxRuntime),
     )

@@ -1,6 +1,6 @@
 # Reelpick
 
-A movie and TV series suggestion site. Choose movies or series, a mood, genres, era, length and minimum rating, and it rolls a shortlist for tonight. Reroll and it won't repeat itself. Also: a cinematic trending hero, browse tabs for trending, popular, new and top-rated, live search across movies and series, detail pages (where to watch, ratings gauge, cast, trailer, seasons, similar titles), optional accounts with multiple profiles and Google sign-in, and a watchlist plus watched list per profile.
+A movie and TV series suggestion site. Choose movies or series, a mood, genres, eras, actors, length and minimum rating, and it rolls a shortlist for tonight. Reroll and it won't repeat itself. Also: a cinematic trending hero, browse tabs for trending, popular, new and top-rated, live search across movies and series, detail pages (where to watch, ratings gauge, cast, trailer, seasons, similar titles), optional accounts with multiple profiles and Google sign-in, and a watchlist plus watched list per profile.
 
 Built with Next.js 16 (App Router), Tailwind CSS 4, Motion and lucide icons. Data from [TMDB](https://www.themoviedb.org/).
 
@@ -15,6 +15,15 @@ bun dev
 Get a free key at <https://www.themoviedb.org/settings/api>. Either `TMDB_API_KEY` (v3 key) or `TMDB_ACCESS_TOKEN` (v4 read token) works.
 
 Without a key the site runs on a bundled demo catalogue of 48 films and 22 series with generated poster art, so everything still works offline. A footer badge shows when demo data is in use.
+
+## How the picker matches
+
+- **Genres:** a title must have every genre you pick.
+- **Mood:** adds "and at least one of the mood's genres" (Adrenaline = Action, Adventure or Thriller).
+- **Eras:** any of the picked eras, since a title belongs to one. Neighbouring eras merge into one date range; separate ones are queried separately and mixed.
+- **Actors:** type to get suggestions; every picked actor must be in the cast (up to 3). TMDB has no cast filter for series, so series come from the actors' TV credits, skipping talk, news and reality shows and appearances as themselves.
+- **Series genres:** TMDB's TV genres differ (Thriller becomes Crime or Mystery), so each combination becomes its own "all of" query and the results are merged.
+- **Watched and saved** titles are never suggested while "Skip what I've seen or saved" is ticked. When nothing fits, the picker says so and lists the filters that ruled everything out.
 
 ## Accounts and database
 
@@ -67,7 +76,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs lint, type-check and a full bui
 
 - `lib/catalog.ts` – all TMDB calls (server only), each with an automatic fallback to `lib/fallback.ts`
 - `app/api/{pick,browse,search}` – JSON endpoints used by the client components
-- `components/Picker.tsx` – the "pick for me" flow
+- `components/Picker.tsx`, `EraSelect.tsx`, `ActorInput.tsx` – the "pick for me" flow
+- `lib/genres.ts` – genre, mood and era rules shared by TMDB queries and the demo catalogue
 - `lib/watchlist.ts` – watchlist and watched-list hooks: database-backed for profiles, browser storage for signed-out visitors
 - `prisma/schema.prisma`, `lib/db.ts` – database schema and Prisma client
 - `lib/auth.ts`, `app/actions/account.ts`, `app/actions/watchlist.ts` – sessions, sign-in/profile/reset/delete actions and list writes

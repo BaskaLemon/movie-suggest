@@ -1,6 +1,6 @@
-import { eraRange, toTvGenres } from "./genres";
-import { fallbackDetail, fallbackList, fallbackMatches, fallbackSearch } from "./fallback";
-import type { CastMember, ListKind, MediaType, Movie, MovieDetail, PickFilters, Provider, Season, WatchProviders } from "./types";
+import { eraRanges, genreQueries, genreRule, inRanges, matchesGenres, toTvGenres, type GenreRule, type YearRange } from "./genres";
+import { fallbackDetail, fallbackList, fallbackMatches, fallbackPeople, fallbackSearch } from "./fallback";
+import type { CastMember, ListKind, MediaType, Movie, MovieDetail, Person, PickFilters, Provider, Season, WatchProviders } from "./types";
 
 // Server-only data access. Every call falls back to the bundled catalogue so the
 // site still works without a key or when TMDB is down.
@@ -230,62 +230,148 @@ function takeDistinct<T extends { id: number }>(count: number, ...sources: T[][]
   return out;
 }
 
-export function pickMovies(f: PickFilters, count: number): Promise<{ movies: Movie[]; pool: number }> {
+type Pick = { movies: Movie[]; pool: number };
+
+const avoid = (f: PickFilters) => new Set([...f.exclude, ...f.skip]);
+
+// One discover query: one year range and one all-of genre combination.
+async function discoverPick(f: PickFilters, range: YearRange, withGenres: string, count: number): Promise<Pick> {
+  const tv = f.media === "tv";
+  const date = dateField(f.media);
+  const params = {
+    with_genres: withGenres,
+    // Comma means every actor must be in the cast. Movies only: TMDB's series discover has
+    // no cast filter (see tvPickByActors).
+    with_cast: !tv && f.actors.length ? f.actors.join(",") : undefined,
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    // An actor's filmography is small, so accept less-voted titles when filtering by cast.
+    "vote_count.gte": f.actors.length ? 50 : tv ? 100 : 150,
+    "vote_average.gte": f.minRating || undefined,
+    // Runtime filters episode length on TV, which isn't what "Length" means, so skip it.
+    "with_runtime.lte": tv ? undefined : (f.maxRuntime ?? undefined),
+    "with_runtime.gte": !tv && f.maxRuntime ? 60 : undefined,
+    [`${date}.gte`]: range.from ? `${range.from}-01-01` : undefined,
+    [`${date}.lte`]: range.to ? `${range.to}-12-31` : today(),
+  };
+  const path = `/discover/${f.media}`;
+  const first = await tmdb<TmdbPage>(path, params, 3600);
+  // Popularity-sorted pages stay recognisable; cap depth so picks aren't obscure.
+  const pages = Math.min(first.total_pages, 15);
+  const pageNo = 1 + Math.floor(Math.random() * pages);
+  const page = pageNo === 1 ? first : await tmdb<TmdbPage>(path, { ...params, page: pageNo }, 3600);
+  const excluded = avoid(f);
+  const fresh = (p: TmdbPage) => shuffle(p.results.filter((m) => usable(m) && !excluded.has(m.id)));
+  const picks = takeDistinct(count, fresh(page), fresh(first));
+  return { movies: picks.map((m) => toMovie(m, f.media)), pool: first.total_results };
+}
+
+type TmdbCredit = TmdbTitle & { character?: string };
+// News, reality and talk shows, where actors mostly turn up as guests.
+const NOT_ACTING_TV = new Set([10763, 10764, 10767]);
+
+// Series with every picked actor, built from their TV credits and filtered here.
+async function tvPickByActors(f: PickFilters, rule: GenreRule, ranges: YearRange[], count: number): Promise<Pick> {
+  const credits = await Promise.all(
+    f.actors.map((id) => tmdb<{ cast: TmdbCredit[] }>(`/person/${id}/tv_credits`, {}, 86_400)),
+  );
+  const acting = (c: TmdbCredit) =>
+    !(c.genre_ids ?? []).some((g) => NOT_ACTING_TV.has(g)) && !/\b(self|himself|herself|themselves)\b/i.test(c.character ?? "");
+  // Shows every actor acted in.
+  const [firstActor, ...others] = credits.map((c) => new Map(c.cast.filter(acting).map((m) => [m.id, m])));
+  const pool = [...(firstActor ?? new Map<number, TmdbCredit>()).values()].filter(
+    (m) =>
+      others.every((o) => o.has(m.id)) &&
+      usable(m) &&
+      m.vote_count >= 20 &&
+      m.vote_average >= f.minRating &&
+      matchesGenres(m.genre_ids ?? [], rule) &&
+      inRanges(toMovie(m, "tv").year, ranges),
+  );
+  const excluded = avoid(f);
+  const picks = takeDistinct(count, shuffle(pool.filter((m) => !excluded.has(m.id))));
+  return { movies: picks.map((m) => toMovie(m, "tv")), pool: pool.length };
+}
+
+// Most TMDB requests one roll may make (genre combinations × separate eras).
+const MAX_QUERIES = 8;
+
+export function pickMovies(f: PickFilters, count: number): Promise<Pick> {
   return withFallback(
     async () => {
-      const { from, to } = eraRange(f.era);
       const tv = f.media === "tv";
-      const genres = tv ? toTvGenres(f.genres) : f.genres;
-      // Every selected genre lacks a TV equivalent (e.g. only Music): nothing can match.
-      if (f.genres.length && !genres.length) return { movies: [], pool: 0 };
-      const date = dateField(f.media);
-      const params = {
-        with_genres: genres.join("|"),
-        sort_by: "popularity.desc",
-        include_adult: "false",
-        "vote_count.gte": tv ? 100 : 150,
-        "vote_average.gte": f.minRating || undefined,
-        // Runtime filters episode length on TV, which isn't what "Length" means, so skip it.
-        "with_runtime.lte": tv ? undefined : (f.maxRuntime ?? undefined),
-        "with_runtime.gte": !tv && f.maxRuntime ? 60 : undefined,
-        [`${date}.gte`]: from ? `${from}-01-01` : undefined,
-        [`${date}.lte`]: to ? `${to}-12-31` : today(),
+      const rule = genreRule(f.genres, f.mood, tv);
+      if (!rule) return { movies: [], pool: 0 };
+      const ranges = eraRanges(f.eras);
+      if (tv && f.actors.length) return tvPickByActors(f, rule, ranges, count);
+      // TMDB takes one date range and one all-of genre list per query, so separate eras and
+      // TV genre translations become several queries whose results are mixed.
+      const jobs = genreQueries(rule)
+        .flatMap((g) => (ranges.length ? ranges : [{ from: null, to: null }]).map((r) => ({ g, r })))
+        .slice(0, MAX_QUERIES);
+      const parts = await Promise.all(jobs.map(({ g, r }) => discoverPick(f, r, g, count)));
+      if (parts.length === 1) return parts[0];
+      return {
+        movies: takeDistinct(count, shuffle(parts.flatMap((p) => p.movies))),
+        pool: parts.reduce((sum, p) => sum + p.pool, 0),
       };
-      const path = `/discover/${f.media}`;
-      const first = await tmdb<TmdbPage>(path, params, 3600);
-      // Popularity-sorted pages stay recognisable; cap depth so picks aren't obscure.
-      const pages = Math.min(first.total_pages, 15);
-      const pageNo = 1 + Math.floor(Math.random() * pages);
-      const page = pageNo === 1 ? first : await tmdb<TmdbPage>(path, { ...params, page: pageNo }, 3600);
-      const excluded = new Set(f.exclude);
-      const fresh = (p: TmdbPage) => shuffle(p.results.filter((m) => usable(m) && !excluded.has(m.id)));
-      const picks = takeDistinct(count, fresh(page), fresh(first));
-      return { movies: picks.map((m) => toMovie(m, f.media)), pool: first.total_results };
     },
     () => {
-      const all = fallbackMatches(f);
-      const excluded = new Set(f.exclude);
-      // The demo catalogue is small, so top up with already-seen titles rather than return a short list.
+      const skip = new Set(f.skip);
+      const all = fallbackMatches(f).filter((m) => !skip.has(m.id));
+      const shown = new Set(f.exclude);
+      // The demo catalogue is small, so top up with recently shown titles (never watched or
+      // saved ones) rather than return a short list.
       const picks = takeDistinct(
         count,
-        shuffle(all.filter((m) => !excluded.has(m.id))),
-        shuffle(all.filter((m) => excluded.has(m.id))),
+        shuffle(all.filter((m) => !shown.has(m.id))),
+        shuffle(all.filter((m) => shown.has(m.id))),
       );
-      return { movies: picks, pool: all.length };
+      return { movies: picks, pool: fallbackMatches(f).length };
     },
+  );
+}
+
+type TmdbPerson = {
+  id: number;
+  name: string;
+  profile_path: string | null;
+  known_for_department?: string;
+  known_for?: { title?: string; name?: string }[];
+};
+
+// Actors for the picker's cast box, best-known first (TMDB orders by popularity).
+export function searchPeople(query: string): Promise<Person[]> {
+  const q = query.trim();
+  if (q.length < 2) return Promise.resolve([]);
+  return withFallback(
+    async () => {
+      const page = await tmdb<{ results: TmdbPerson[] }>("/search/person", { query: q, include_adult: "false" }, 86_400);
+      return page.results
+        .filter((p) => !p.known_for_department || p.known_for_department === "Acting")
+        .slice(0, 8)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          photo: p.profile_path,
+          knownFor: (p.known_for ?? []).map((k) => k.title ?? k.name ?? "").filter(Boolean).slice(0, 2),
+        }));
+    },
+    () => fallbackPeople(q),
   );
 }
 
 // Rolls movies and series separately, then interleaves them so a shortlist mixes both.
 // Each side asks for the full count so one side can fill in when the other runs short.
 export async function pickMixed(
-  f: Omit<PickFilters, "media" | "exclude">,
+  f: Omit<PickFilters, "media" | "exclude" | "skip">,
   exclude: Record<MediaType, number[]>,
+  skip: Record<MediaType, number[]>,
   count: number,
 ): Promise<{ movies: Movie[]; pool: number }> {
   const [movies, series] = await Promise.all([
-    pickMovies({ ...f, media: "movie", exclude: exclude.movie }, count),
-    pickMovies({ ...f, media: "tv", exclude: exclude.tv }, count),
+    pickMovies({ ...f, media: "movie", exclude: exclude.movie, skip: skip.movie }, count),
+    pickMovies({ ...f, media: "tv", exclude: exclude.tv, skip: skip.tv }, count),
   ]);
   const [first, second] = Math.random() < 0.5 ? [movies.movies, series.movies] : [series.movies, movies.movies];
   const mixed: Movie[] = [];
