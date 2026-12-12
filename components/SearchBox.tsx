@@ -62,7 +62,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
           e.preventDefault();
           submit();
         }}
-        className="flex h-11 items-center gap-3 rounded-xl border border-line bg-white/5 px-3 backdrop-blur-md transition focus-within:border-accent/60 focus-within:bg-white/10"
+        className="flex h-11 items-center gap-3 rounded-xl border border-line bg-white/5 px-3 transition focus-within:border-accent/60 focus-within:bg-white/10"
       >
         <Search size={18} className="shrink-0 text-muted" aria-hidden />
         <input
@@ -96,7 +96,7 @@ export function SearchBox({ className = "" }: { className?: string }) {
       </form>
 
       {visible && (
-        <div id={listId} role="listbox" className="glass absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl p-2 shadow-2xl">
+        <div id={listId} role="listbox" className="absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-line bg-surface-solid p-2 shadow-2xl">
           {results.length === 0 ? (
             <p className="px-3 py-4 text-sm text-muted">No matches for “{query.trim()}”.</p>
           ) : (

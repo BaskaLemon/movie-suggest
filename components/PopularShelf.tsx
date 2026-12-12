@@ -36,7 +36,7 @@ export function PopularShelf({ id, title, movies, className = "" }: { id?: strin
           type="button"
           aria-label={`Scroll ${title.toLowerCase()}`}
           onClick={() => track.current?.scrollBy({ left: track.current.clientWidth * 0.8, behavior: "smooth" })}
-          className="absolute -right-1 top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-ink backdrop-blur hover:bg-black/80 sm:grid"
+          className="absolute -right-1 top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-black/70 text-ink hover:bg-black/85 sm:grid"
         >
           <ChevronRight size={24} />
         </button>

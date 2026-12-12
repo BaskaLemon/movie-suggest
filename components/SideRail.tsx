@@ -63,7 +63,7 @@ export function SideRail() {
 
   return (
     <nav aria-label="Quick links" className="fixed left-0 top-0 z-30 hidden h-dvh w-20 flex-col items-center justify-center lg:flex">
-      <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-[#05071a]/60 p-2 backdrop-blur-xl">
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-[#05071a]/75 p-2 backdrop-blur-md">
         {ITEMS.map(({ href, label, icon: Icon }) => {
           const current = isCurrent(href);
           return (
@@ -100,7 +100,7 @@ export function MobileNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-[#05071a]/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-[#05071a]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg justify-around">
         {MOBILE_ITEMS.map(({ href, label, icon: Icon }) => {

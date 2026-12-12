@@ -89,7 +89,7 @@ export function WatchlistView() {
                 type="button"
                 onClick={() => remove(m.mediaType, m.id)}
                 aria-label={`Remove ${m.title} from ${tab === "watchlist" ? "watchlist" : "watched"}`}
-                className="absolute left-2 top-2 grid size-8 place-items-center rounded-full bg-black/60 text-white backdrop-blur transition hover:bg-hot"
+                className="absolute left-2 top-2 grid size-8 place-items-center rounded-full bg-black/70 text-white transition hover:bg-hot"
               >
                 <X size={16} />
               </button>

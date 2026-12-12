@@ -69,7 +69,7 @@ export function SearchView({ initialQuery, initialResults, suggestions }: { init
           e.preventDefault();
           input.current?.blur();
         }}
-        className="mt-6 flex h-16 max-w-3xl items-center gap-4 rounded-2xl border border-line bg-white/5 px-5 backdrop-blur-md transition focus-within:border-accent/60 focus-within:bg-white/10"
+        className="mt-6 flex h-16 max-w-3xl items-center gap-4 rounded-2xl border border-line bg-white/5 px-5 transition focus-within:border-accent/60 focus-within:bg-white/10"
       >
         <Search size={22} className="shrink-0 text-muted" aria-hidden />
         <input

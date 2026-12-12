@@ -4,7 +4,7 @@
   --bg: #04060d;
   --ink: #eef1ff;
   --muted: #98a0c4;
-  --surface: rgba(17, 21, 46, 0.62);
+  --surface: rgba(17, 21, 46, 0.72);
   --surface-solid: #0e1330;
   --line: rgba(255, 255, 255, 0.08);
   --accent: #19b5fe;
@@ -45,7 +45,10 @@ body {
   color: var(--accent-ink);
 }
 
-/* Animated mesh gradient, in the spirit of shadergradient.co but CSS-only. */
+/* Slow-moving mesh gradient, in the spirit of shadergradient.co. The colour pools are
+   radial gradients, already soft, so there's no blur filter or blend mode: those had to be
+   recomputed every frame and made scrolling lag. The layers only move by transform, which
+   the GPU composites without repainting. */
 .ambient {
   position: fixed;
   inset: 0;
@@ -56,19 +59,25 @@ body {
     linear-gradient(180deg, #04060d 0%, #070a1c 45%, #0a0c22 100%);
 }
 
-.ambient .blob {
+.ambient .glow {
   position: absolute;
-  border-radius: 9999px;
-  filter: blur(90px);
-  opacity: 0.55;
-  mix-blend-mode: screen;
+  inset: -25%;
   will-change: transform;
 }
 
-.ambient .b1 { width: 55vw; height: 55vw; left: -15vw; top: 20vh; background: #1d2a8a; animation: drift1 26s ease-in-out infinite alternate; }
-.ambient .b2 { width: 45vw; height: 45vw; right: -10vw; top: 55vh; background: #6d2168; animation: drift2 32s ease-in-out infinite alternate; }
-.ambient .b3 { width: 38vw; height: 38vw; left: 35vw; top: 110vh; background: #b4481b; opacity: 0.35; animation: drift3 28s ease-in-out infinite alternate; }
-.ambient .b4 { width: 30vw; height: 30vw; left: 10vw; top: 150vh; background: #0e7490; opacity: 0.35; animation: drift1 36s ease-in-out infinite alternate-reverse; }
+.ambient .g1 {
+  background:
+    radial-gradient(28% 32% at 22% 48%, rgb(29 42 138 / 0.55), transparent 70%),
+    radial-gradient(24% 28% at 80% 72%, rgb(109 33 104 / 0.5), transparent 70%);
+  animation: drift1 40s ease-in-out infinite alternate;
+}
+
+.ambient .g2 {
+  background:
+    radial-gradient(22% 26% at 58% 88%, rgb(180 72 27 / 0.28), transparent 70%),
+    radial-gradient(20% 24% at 30% 92%, rgb(14 116 144 / 0.3), transparent 70%);
+  animation: drift2 48s ease-in-out infinite alternate;
+}
 
 .ambient .grain {
   position: absolute;
@@ -77,15 +86,16 @@ body {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-@keyframes drift1 { to { transform: translate3d(18vw, -12vh, 0) scale(1.15); } }
-@keyframes drift2 { to { transform: translate3d(-20vw, -18vh, 0) scale(0.9); } }
-@keyframes drift3 { to { transform: translate3d(-14vw, -30vh, 0) scale(1.2); } }
+.is-scrolling .ambient .glow { animation-play-state: paused; }
 
+@keyframes drift1 { to { transform: translate3d(6%, -5%, 0) scale(1.08); } }
+@keyframes drift2 { to { transform: translate3d(-7%, -6%, 0) scale(0.95); } }
+
+/* Panels sit over the smooth background above, where a backdrop blur looks the same as none
+   but costs a full re-blur on every scroll frame. So: a translucent fill, no backdrop-filter. */
 .glass {
   background: var(--surface);
   border: 1px solid var(--line);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
 /* Shimmer sweep for the primary pick button (magicui-style). */
@@ -112,5 +122,5 @@ input[type="range"] { accent-color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .ambient .blob, .shimmer::after { animation: none; }
+  .ambient .glow, .shimmer::after { animation: none; }
 }

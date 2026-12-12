@@ -396,7 +396,7 @@ export function Picker() {
                 </AnimatePresence>
 
                 {picks.length > 1 && (
-                  <div className="relative border-t border-line bg-[#070a1c]/85 px-4 py-3 backdrop-blur sm:px-5">
+                  <div className="relative border-t border-line bg-[#070a1c]/90 px-4 py-3 sm:px-5">
                     <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.2em] text-muted">All {picks.length} picks</p>
                     <div role="tablist" aria-label="Suggested movies" className="no-scrollbar -m-1 flex gap-3 overflow-x-auto p-1">
                       {picks.map((m, i) => {

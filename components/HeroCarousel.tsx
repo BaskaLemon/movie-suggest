@@ -112,11 +112,12 @@ export function HeroCarousel({ movies }: { movies: Movie[] }) {
                 className="group relative h-1.5 w-10 overflow-hidden rounded-full bg-white/20"
               >
                 {i === index && (
+                  // scaleX, not width: animating width re-runs layout on every frame for 9s.
                   <motion.span
                     key={`${m.id}-${paused}`}
-                    className="absolute inset-y-0 left-0 bg-accent"
-                    initial={{ width: paused || reduce ? "100%" : "0%" }}
-                    animate={{ width: "100%" }}
+                    className="absolute inset-0 origin-left bg-accent"
+                    initial={{ scaleX: paused || reduce ? 1 : 0 }}
+                    animate={{ scaleX: 1 }}
                     transition={{ duration: paused || reduce ? 0 : 9, ease: "linear" }}
                   />
                 )}
