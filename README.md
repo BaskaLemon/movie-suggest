@@ -8,7 +8,7 @@ Built with Next.js 16 (App Router), Tailwind CSS 4, Motion and lucide icons. Dat
 
 ```bash
 bun install
-echo "TMDB_API_KEY=your_key_here" > .env.local
+cp .env.example .env.local   # then fill in TMDB_API_KEY (everything else is optional)
 bun dev
 ```
 
