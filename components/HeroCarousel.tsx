@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Poster } from "./Poster";
 import { Stars } from "./Stars";
+import { TitleArt } from "./TitleArt";
 import { WatchlistButton } from "./WatchlistButton";
 import { genreNames } from "@/lib/genres";
 import { titleHref, type Movie } from "@/lib/types";
@@ -69,8 +70,18 @@ export function HeroCarousel({ movies }: { movies: Movie[] }) {
           >
             <p className="mb-3 text-xs font-medium uppercase tracking-[0.3em] text-accent">Trending this week</p>
             <h1 className="font-display uppercase leading-[0.88] text-white drop-shadow-2xl">
-              <span className="block text-[clamp(3.2rem,10vw,7.5rem)]">{main}</span>
-              {sub && <span className="mt-2 block text-[clamp(1.8rem,5vw,4rem)]">{sub}</span>}
+              <TitleArt
+                logo={movie.logo}
+                title={movie.title}
+                height="clamp(72px, 12vw, 168px)"
+                maxWidth={600}
+                fallback={
+                  <>
+                    <span className="block text-[clamp(3.2rem,10vw,7.5rem)]">{main}</span>
+                    {sub && <span className="mt-2 block text-[clamp(1.8rem,5vw,4rem)]">{sub}</span>}
+                  </>
+                }
+              />
             </h1>
             <p className="mt-3 text-sm text-ink/70">
               {[movie.year, ...genreNames(movie.genreIds)].filter(Boolean).join(" · ")}

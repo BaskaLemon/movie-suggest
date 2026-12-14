@@ -137,5 +137,6 @@ export function fallbackDetail(media: MediaType, id: number): MovieDetail | null
       : [],
     episodeCount: show?.episodes ?? null,
     watchProviders: {},
+    logo: null,
   };
 }

@@ -14,7 +14,12 @@ export type Movie = {
   genreIds: number[];
   poster: string | null;
   backdrop: string | null;
+  // The official title logo, when it has been looked up (hero items, detail pages).
+  logo?: TitleLogo | null;
 };
+
+// A film's title artwork from TMDB: image path plus width ÷ height, to size it before it loads.
+export type TitleLogo = { path: string; ratio: number };
 
 export type CastMember = {
   id: number;
@@ -43,6 +48,7 @@ export type MovieDetail = Movie & {
   episodeCount: number | null;
   // Where it streams, rents or sells, by ISO country code (from TMDB, data by JustWatch).
   watchProviders: Record<string, WatchProviders>;
+  logo: TitleLogo | null;
 };
 
 export type Provider = { id: number; name: string; logo: string | null };

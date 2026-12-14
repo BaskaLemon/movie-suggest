@@ -3,17 +3,18 @@
 import { ArrowRight, Brain, Dices, Ghost, Heart, Laugh, RotateCcw, SearchX, Sun, Swords, Zap } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActorInput } from "./ActorInput";
 import { EraSelect } from "./EraSelect";
 import { MediaToggle } from "./MediaToggle";
 import { Poster } from "./Poster";
 import { RatingBadge } from "./RatingBadge";
+import { TitleArt } from "./TitleArt";
 import { useViewer } from "./ViewerProvider";
 import { WatchedButton } from "./WatchedButton";
 import { WatchlistButton } from "./WatchlistButton";
 import { ERAS, GENRES, MOODS, RUNTIMES, TV_GENRES, genreNames } from "@/lib/genres";
-import { titleHref, type MediaType, type Movie, type Person, type PickMedia } from "@/lib/types";
+import { titleHref, type MediaType, type Movie, type Person, type PickMedia, type TitleLogo } from "@/lib/types";
 import { useWatched, useWatchlist } from "@/lib/watchlist";
 
 const MOOD_ICONS: Record<string, typeof Zap> = {
@@ -147,6 +148,20 @@ export function Picker() {
   const section = useRef<HTMLElement>(null);
 
   const featured = picks[active] ?? null;
+  // Title logos for picks, looked up as each is shown; null = it has none.
+  const [logos, setLogos] = useState<Record<string, TitleLogo | null>>({});
+  const featuredKey = featured ? `${featured.mediaType}:${featured.id}` : null;
+  useEffect(() => {
+    if (!featured || !featuredKey || featuredKey in logos) return;
+    const ctrl = new AbortController();
+    fetch(`/api/logo?media=${featured.mediaType}&id=${featured.id}`, { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((d: { logo: TitleLogo | null }) => setLogos((l) => ({ ...l, [featuredKey]: d.logo })))
+      .catch(() => {
+        // Aborted (another pick took its place) or offline: the text title stays.
+      });
+    return () => ctrl.abort();
+  }, [featured, featuredKey, logos]);
   const tv = media === "tv";
   const noun = media === "all" ? "watch" : tv ? "series" : "movie";
   // What the current filters require, for the no-match screen.
@@ -372,7 +387,16 @@ export function Picker() {
                         <p className="text-xs font-medium uppercase tracking-[0.25em] text-accent">
                           {picks.length > 1 ? `Pick ${active + 1} of ${picks.length}` : "Your pick"}
                         </p>
-                        <h3 className="mt-1.5 text-2xl font-semibold leading-tight sm:text-3xl">{featured.title}</h3>
+                        <h3 className="mt-1.5 text-2xl font-semibold leading-tight sm:text-3xl">
+                          <TitleArt
+                            logo={featuredKey ? logos[featuredKey] : null}
+                            title={featured.title}
+                            height="64px"
+                            maxWidth={380}
+                            size="w300"
+                            fallback={featured.title}
+                          />
+                        </h3>
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink/70">
                           <RatingBadge rating={featured.rating} />
                           <span>{[featured.mediaType === "tv" ? "Series" : null, featured.year, ...genreNames(featured.genreIds)].filter(Boolean).join(" · ")}</span>

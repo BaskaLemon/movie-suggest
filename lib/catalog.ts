@@ -1,6 +1,6 @@
 import { eraRanges, genreQueries, genreRule, inRanges, matchesGenres, toTvGenres, type GenreRule, type YearRange } from "./genres";
 import { fallbackDetail, fallbackList, fallbackMatches, fallbackPeople, fallbackSearch } from "./fallback";
-import type { CastMember, ListKind, MediaType, Movie, MovieDetail, Person, PickFilters, Provider, Season, WatchProviders } from "./types";
+import type { CastMember, ListKind, MediaType, Movie, MovieDetail, Person, PickFilters, Provider, Season, TitleLogo, WatchProviders } from "./types";
 
 // Server-only data access. Every call falls back to the bundled catalogue so the
 // site still works without a key or when TMDB is down.
@@ -46,7 +46,29 @@ type TmdbDetail = TmdbTitle & {
   recommendations?: TmdbPage;
   similar?: TmdbPage;
   "watch/providers"?: { results: Record<string, TmdbRegionProviders> };
+  images?: TmdbImages;
 };
+
+type TmdbImages = { logos?: { file_path: string; aspect_ratio: number; iso_639_1: string | null; vote_average: number }[] };
+
+// The English title logo if there is one, else a language-neutral one; best-voted first.
+function bestLogo(images: TmdbImages | undefined): TitleLogo | null {
+  const logos = images?.logos ?? [];
+  const pick = (lang: string | null) =>
+    logos.filter((l) => l.iso_639_1 === lang && l.aspect_ratio > 0).sort((a, b) => b.vote_average - a.vote_average)[0];
+  const logo = pick("en") ?? pick(null);
+  return logo ? { path: logo.file_path, ratio: logo.aspect_ratio } : null;
+}
+
+// Images endpoints take this to return English and language-neutral artwork only.
+const IMAGE_LANGUAGES = { include_image_language: "en,null" };
+
+export function getLogo(media: MediaType, id: number): Promise<TitleLogo | null> {
+  return withFallback(
+    async () => bestLogo(await tmdb<TmdbImages>(`/${media}/${id}/images`, IMAGE_LANGUAGES, 86_400)),
+    () => null,
+  );
+}
 
 type TmdbProvider = { provider_id: number; provider_name: string; logo_path: string | null; display_priority: number };
 type TmdbRegionProviders = { link?: string; flatrate?: TmdbProvider[]; free?: TmdbProvider[]; ads?: TmdbProvider[]; rent?: TmdbProvider[]; buy?: TmdbProvider[] };
@@ -168,7 +190,10 @@ export function getTitle(media: MediaType, id: number): Promise<MovieDetail | nu
       let d: TmdbDetail;
       try {
         const credits = media === "tv" ? "aggregate_credits" : "credits";
-        d = await tmdb<TmdbDetail>(`/${media}/${id}`, { append_to_response: `${credits},videos,recommendations,similar,watch/providers` });
+        d = await tmdb<TmdbDetail>(`/${media}/${id}`, {
+          append_to_response: `${credits},videos,recommendations,similar,watch/providers,images`,
+          ...IMAGE_LANGUAGES,
+        });
       } catch (err) {
         if (err instanceof Error && err.message.endsWith(" 404")) return null;
         throw err;
@@ -197,6 +222,7 @@ export function getTitle(media: MediaType, id: number): Promise<MovieDetail | nu
         similar: related.filter(usable).slice(0, 12).map((m) => toMovie(m, media)),
         seasons,
         episodeCount: d.number_of_episodes ?? null,
+        logo: bestLogo(d.images),
         watchProviders: Object.fromEntries(
           Object.entries(d["watch/providers"]?.results ?? {}).map(([country, region]) => [country, toProviders(region)]),
         ),
