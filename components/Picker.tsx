@@ -394,6 +394,7 @@ export function Picker() {
                             height="64px"
                             maxWidth={380}
                             size="w300"
+                            spaceBelow={12}
                             fallback={featured.title}
                           />
                         </h3>

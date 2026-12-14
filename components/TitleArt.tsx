@@ -13,6 +13,9 @@ type Props = {
   // Widest the logo may get, in px; wide logos shrink in height to stay inside it.
   maxWidth: number;
   size?: "w300" | "w500";
+  // Extra room under the logo, in px: artwork reads as heavier than text, so it needs more
+  // space from the lines below. Not applied to the text fallback.
+  spaceBelow?: number;
   // Shown instead when there's no logo or it fails to load: the text title.
   fallback: React.ReactNode;
 };
@@ -46,7 +49,7 @@ function brightness(img: HTMLImageElement): number | null {
 
 // A film's official title logo. Some are black lettering made for light posters, which would
 // vanish on this dark site, so a dark logo is rendered white.
-export function TitleArt({ logo, title, height, maxWidth, size = "w500", fallback }: Props) {
+export function TitleArt({ logo, title, height, maxWidth, size = "w500", spaceBelow = 0, fallback }: Props) {
   const src = logo ? tmdbImage(logo.path, size) : null;
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [dark, setDark] = useState<{ src: string; dark: boolean } | null>(null);
@@ -80,6 +83,8 @@ export function TitleArt({ logo, title, height, maxWidth, size = "w500", fallbac
         height: `min(${height}, ${Math.round(maxWidth / logo.ratio)}px, calc(88vw / ${logo.ratio}))`,
         width: "auto",
         maxWidth: "100%",
+        display: "block",
+        marginBottom: spaceBelow,
         objectFit: "contain",
         objectPosition: "left bottom",
         filter: isDark

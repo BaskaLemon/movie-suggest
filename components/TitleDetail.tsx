@@ -89,7 +89,7 @@ export async function TitleDetail({ media, id }: { media: MediaType; id: string 
 
           <div className="max-w-3xl">
             <h1 className="font-display text-[clamp(3rem,8vw,6.5rem)] uppercase leading-[0.9] tracking-wide">
-              <TitleArt logo={movie.logo} title={movie.title} height="clamp(64px, 10vw, 150px)" maxWidth={640} fallback={movie.title} />
+              <TitleArt logo={movie.logo} title={movie.title} height="clamp(64px, 10vw, 150px)" maxWidth={640} spaceBelow={24} fallback={movie.title} />
             </h1>
             {movie.tagline && <p className="mt-3 text-lg italic text-ink/70">“{movie.tagline}”</p>}
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink/80">

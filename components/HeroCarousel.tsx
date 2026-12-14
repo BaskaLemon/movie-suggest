@@ -75,6 +75,7 @@ export function HeroCarousel({ movies }: { movies: Movie[] }) {
                 title={movie.title}
                 height="clamp(72px, 12vw, 168px)"
                 maxWidth={600}
+                spaceBelow={32}
                 fallback={
                   <>
                     <span className="block text-[clamp(3.2rem,10vw,7.5rem)]">{main}</span>
