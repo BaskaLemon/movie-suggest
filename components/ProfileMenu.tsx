@@ -28,7 +28,7 @@ export function ProfileMenu() {
 
   if (!viewer) {
     return (
-      <Link href="/login" className="inline-flex h-10 items-center rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink transition hover:brightness-110">
+      <Link href="/login" className="inline-flex h-10 items-center whitespace-nowrap rounded-full bg-accent px-4 text-sm font-semibold sm:px-5 text-accent-ink transition hover:brightness-110">
         Sign in
       </Link>
     );
@@ -37,7 +37,7 @@ export function ProfileMenu() {
   const { profile, profiles } = viewer;
   if (!profile) {
     return (
-      <Link href="/profiles" className="inline-flex h-10 items-center rounded-full border border-line px-4 text-sm font-medium hover:bg-white/10">
+      <Link href="/profiles" className="inline-flex h-10 items-center whitespace-nowrap rounded-full border border-line px-4 text-sm font-medium hover:bg-white/10">
         Choose profile
       </Link>
     );

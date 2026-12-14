@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Bebas_Neue, Poppins } from "next/font/google";
 import { AmbientBackground } from "@/components/AmbientBackground";
 import { Header } from "@/components/Header";
+import { LogoMark } from "@/components/LogoMark";
 import { MobileNav, SideRail } from "@/components/SideRail";
 import { ViewerProvider, type ClientViewer } from "@/components/ViewerProvider";
 import { getViewer } from "@/lib/auth";
@@ -59,7 +60,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <footer className="mt-24 border-t border-line px-4 pb-28 pt-10 text-sm text-muted sm:px-8 lg:pb-10 lg:pl-28">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <p>
-                <span className="font-display text-lg tracking-wider text-ink">REELPICK</span> · Movie data from{" "}
+                <span className="inline-flex items-center gap-1.5 align-middle font-display text-lg tracking-wider text-ink">
+                  <LogoMark size={18} />
+                  <span className="pt-px">REELPICK</span>
+                </span>{" "}
+                · Movie data from{" "}
                 <a className="underline decoration-line underline-offset-4 hover:text-ink" href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
                   TMDB
                 </a>

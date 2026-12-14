@@ -4,6 +4,7 @@ import { Bookmark, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { LogoMark } from "./LogoMark";
 import { ProfileMenu } from "./ProfileMenu";
 import { SearchBox } from "./SearchBox";
 import { useWatchlist } from "@/lib/watchlist";
@@ -28,8 +29,12 @@ export function Header() {
       }`}
     >
       <div className="flex h-16 items-center gap-4 px-4 sm:px-8 lg:pl-28">
-        <Link href="/" className="font-display text-3xl tracking-[0.12em] text-ink">
-          REEL<span className="text-accent">PICK</span>
+        <Link href="/" aria-label="Reelpick home" className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <LogoMark size={30} className="size-[26px] sm:size-[30px]" />
+          {/* Bebas Neue sits high in its line box; nudge it onto the mark's centre. */}
+          <span className="pt-[3px] font-display text-2xl leading-none tracking-[0.12em] text-ink sm:text-3xl">
+            REEL<span className="text-accent">PICK</span>
+          </span>
         </Link>
 
         <div className="ml-auto flex items-center gap-3">
