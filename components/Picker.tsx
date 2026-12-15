@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ActorInput } from "./ActorInput";
 import { EraSelect } from "./EraSelect";
+import { SelectMenu } from "./SelectMenu";
 import { MediaToggle } from "./MediaToggle";
 import { Poster } from "./Poster";
 import { RatingBadge } from "./RatingBadge";
@@ -49,20 +50,6 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 function Label({ children }: { children: React.ReactNode }) {
   return <p className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-muted">{children}</p>;
-}
-
-const selectClass =
-  "h-9 w-full rounded-xl border border-line bg-white/5 px-2.5 text-sm text-ink transition focus:border-accent/60 focus:outline-none disabled:opacity-40";
-
-function Select({ label, value, onChange, disabled, children }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean; children: React.ReactNode }) {
-  return (
-    <label className="block min-w-0">
-      <span className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.2em] text-muted">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} className={selectClass}>
-        {children}
-      </select>
-    </label>
-  );
 }
 
 // Already-shown, watched and saved ids are sent so the server skips them; cap the URL length.
@@ -287,32 +274,26 @@ export function Picker() {
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-3 items-end gap-2.5">
+          {/* Two per row on phones, where three squeeze the labels to "Movie leng…". */}
+          <div className="mt-3 grid grid-cols-2 items-end gap-2.5 sm:grid-cols-3">
             <EraSelect value={eras} onChange={setEras} />
-            <Select
+            {/* TMDB can only filter series by episode length, so series ignore this. */}
+            <SelectMenu
               label={media === "all" ? "Movie length" : "Length"}
               value={tv ? "" : String(maxRuntime ?? "")}
               onChange={(v) => setMaxRuntime(v ? Number(v) : null)}
               disabled={tv}
-            >
-              {/* TMDB can only filter series by episode length, so series ignore this. */}
-              {tv ? (
-                <option value="">Any length</option>
-              ) : (
-                RUNTIMES.map((r) => (
-                  <option key={r.label} value={String(r.value ?? "")}>
-                    {r.label}
-                  </option>
-                ))
-              )}
-            </Select>
-            <Select label="Per roll" value={String(count)} onChange={(v) => setCount(Number(v))}>
-              {COUNTS.map((n) => (
-                <option key={n} value={n}>
-                  {n === 1 ? "Just one" : `${n} ${media === "all" ? "titles" : tv ? "series" : "movies"}`}
-                </option>
-              ))}
-            </Select>
+              options={tv ? [{ value: "", label: "Any length" }] : RUNTIMES.map((r) => ({ value: String(r.value ?? ""), label: r.label }))}
+            />
+            <SelectMenu
+              label="Per roll"
+              value={String(count)}
+              onChange={(v) => setCount(Number(v))}
+              options={COUNTS.map((n) => ({
+                value: String(n),
+                label: n === 1 ? "Just one" : `${n} ${media === "all" ? "titles" : tv ? "series" : "movies"}`,
+              }))}
+            />
           </div>
 
           {/* Actors and rating share a row so the panel keeps its one-screen height. */}
